@@ -29,7 +29,7 @@ server {
     server_name localhost;
 
     location /old {
-        condition old_uri str_regex_match $uri ^/old;
+        expr old_uri str_regex_match $uri ^/old;
         when old_uri {
             internal_redirect -i ^/old(.+) /new$1 phase=preaccess;
         }
@@ -45,11 +45,11 @@ server {
 
 To use theses modules, configure your nginx branch with `--add-module=/path/to/ngx_http_internal_redirect_module`.
 
-To enable named conditions, build `ngx_condition_module` and this module statically in the same nginx configuration.
+To enable named conditions, build `ngx_expr_module` and this module statically in the same nginx configuration.
 
 # Conditional syntax
 
-Conditional syntax is selected at compile time. With `ngx_condition_module`, place `internal_redirect` inside a `server` or `location` `when` block; `if=` and `if!=` are rejected. Without it, `when` is unavailable and legacy `if=`/`if!=` remain supported. `if=` matches a non-empty value other than `"0"`; `if!=` matches an empty value or `"0"`.
+Conditional syntax is selected at compile time. With `ngx_expr_module`, place `internal_redirect` inside a `server` or `location` `when` block; `if=` and `if!=` are rejected. Without it, `when` is unavailable and legacy `if=`/`if!=` remain supported. `if=` matches a non-empty value other than `"0"`; `if!=` matches an empty value or `"0"`.
 
 # Directives
 
@@ -83,7 +83,7 @@ stops processing the current set of rules at this phase, and immediately returns
 * `http_308`
 stops processing the current set of rules at this phase, and immediately returns a redirection with the 308 code.
 
-The legacy `if=` and `if!=` parameters are available only when `ngx_condition_module` is not built.
+The legacy `if=` and `if!=` parameters are available only when `ngx_expr_module` is not built.
 
 The rules of the previous level will be merged into the rules of the current level.
 

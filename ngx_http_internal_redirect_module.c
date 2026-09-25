@@ -8,8 +8,8 @@
 #include <ngx_core.h>
 #include <ngx_http.h>
 
-#if (NGX_CONDITION)
-#include <ngx_http_condition_module.h>
+#if (NGX_EXPR)
+#include <ngx_http_expr_module.h>
 #endif
 
 
@@ -37,8 +37,8 @@ typedef struct {
     ngx_http_regex_t          *regex;
     ngx_http_complex_value_t  *replacement;
     ngx_uint_t                 flag;
-#if (NGX_CONDITION)
-    ngx_condition_expr_id_t    expr_id;
+#if (NGX_EXPR)
+    ngx_expr_when_id_t         expr_id;
 #else
     ngx_http_complex_value_t  *filter;
     ngx_uint_t                 negative;
@@ -72,7 +72,7 @@ static ngx_command_t  ngx_http_internal_redirect_commands[] = {
 
     { ngx_string("internal_redirect"),
       NGX_HTTP_SRV_CONF|NGX_HTTP_LOC_CONF
-#if (NGX_CONDITION)
+#if (NGX_EXPR)
                        |NGX_HTTP_SRV_WHEN_CONF|NGX_HTTP_LOC_WHEN_CONF
 #endif
                        |NGX_CONF_1MORE,
@@ -175,7 +175,7 @@ ngx_http_internal_redirect_rule(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
     ngx_regex_compile_t                 rc;
     u_char                              errstr[NGX_MAX_CONF_ERRSTR];
     ngx_str_t                           pattern, replacement;
-#if !(NGX_CONDITION)
+#if !(NGX_EXPR)
     ngx_http_complex_value_t           *filter;
     ngx_flag_t                          negative;
 #endif
@@ -186,7 +186,7 @@ ngx_http_internal_redirect_rule(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
     ngx_str_t                           s;
 
     ignore_case = 0;
-#if !(NGX_CONDITION)
+#if !(NGX_EXPR)
     negative = 0;
     filter = NULL;
 #endif
@@ -281,7 +281,7 @@ ngx_http_internal_redirect_rule(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
             continue;
         }
 
-#if !(NGX_CONDITION)
+#if !(NGX_EXPR)
         if (ngx_strncmp(value[cur].data, "if=", 3) == 0
             || ngx_strncmp(value[cur].data, "if!=", 4) == 0)
         {
@@ -337,8 +337,8 @@ ngx_http_internal_redirect_rule(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
     }
 
     rule->flag = flag;
-#if (NGX_CONDITION)
-    rule->expr_id = ngx_condition_get_associated_expr_id(cf);
+#if (NGX_EXPR)
+    rule->expr_id = ngx_expr_get_associated_when_id(cf);
 #else
     rule->filter = filter;
     rule->negative = negative;
@@ -390,7 +390,7 @@ ngx_http_internal_redirect_handler(ngx_http_request_t *r, ngx_array_t *rules,
 
     ngx_uint_t   i;
     ngx_str_t    uri, args;
-#if !(NGX_CONDITION)
+#if !(NGX_EXPR)
     ngx_str_t    filter;
 #endif
     ngx_int_t    matched;
@@ -421,9 +421,8 @@ ngx_http_internal_redirect_handler(ngx_http_request_t *r, ngx_array_t *rules,
     }
 
     for (i = 0; i < rules->nelts; i++) {
-#if (NGX_CONDITION)
-        if (ngx_http_condition_get_expr_result(r, rule[i].expr_id)
-            != NGX_CONDITION_EXPR_HIT)
+#if (NGX_EXPR)
+        if (ngx_http_expr_get_result(r, rule[i].expr_id) != NGX_EXPR_WHEN_HIT)
         {
             continue;
         }

@@ -18,7 +18,7 @@ use Test::Nginx;
 select STDERR; $| = 1;
 select STDOUT; $| = 1;
 
-my $t = Test::Nginx->new()->has(qw/http rewrite ngx_condition_module
+my $t = Test::Nginx->new()->has(qw/http rewrite ngx_expr_module
 	ngx_http_internal_redirect_module/)->plan(13);
 
 $t->write_file_expand('nginx.conf', <<'EOF');
@@ -37,7 +37,7 @@ http {
         listen       127.0.0.1:8080;
         server_name  localhost;
 
-        condition enabled str_eq $arg_go yes;
+        expr enabled str_eq $arg_go yes;
 
         internal_redirect ^/server-old$ /target;
 
