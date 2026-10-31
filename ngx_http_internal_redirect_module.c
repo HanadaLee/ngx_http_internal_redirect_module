@@ -14,7 +14,6 @@
 
 
 #define NGX_HTTP_INTERNAL_REDIRECT_FLAG_DEFAULT    0
-#define NGX_HTTP_INTERNAL_REDIRECT_FLAG_BREAK      1
 #if 0
 #define NGX_HTTP_INTERNAL_REDIRECT_FLAG_301        301
 #define NGX_HTTP_INTERNAL_REDIRECT_FLAG_302        302
@@ -37,6 +36,7 @@ typedef struct {
     ngx_http_regex_t          *regex;
     ngx_http_complex_value_t  *replacement;
     ngx_uint_t                 flag;
+    ngx_flag_t                 next;
 #if (NGX_EXPR)
     ngx_expr_when_id_t         expr_id;
 #else
@@ -179,18 +179,19 @@ ngx_http_internal_redirect_rule(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
     ngx_http_complex_value_t           *filter;
     ngx_flag_t                          negative;
 #endif
-    ngx_flag_t                          ignore_case;
+    ngx_flag_t                          ignore_case, next;
     ngx_uint_t                          flag;
     ngx_int_t                           phase;
     ngx_http_compile_complex_value_t    ccv;
     ngx_str_t                           s;
 
     ignore_case = 0;
+    next = 0;
 #if !(NGX_EXPR)
     negative = 0;
     filter = NULL;
 #endif
-    phase = NGX_HTTP_INTERNAL_REDIRECT_PHASE_PREACCESS;
+    phase = NGX_HTTP_INTERNAL_REDIRECT_PHASE_PRECONTENT;
     flag = NGX_HTTP_INTERNAL_REDIRECT_FLAG_DEFAULT;
 
     value = cf->args->elts;
@@ -207,9 +208,18 @@ ngx_http_internal_redirect_rule(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
 
     cur = 1;
 
-    if (cur <= last && ngx_strcmp(value[cur].data, "-i") == 0) {
-        ignore_case = 1;
-        cur++;
+    for ( /* void */ ; cur <= last; cur++) {
+        if (ngx_strcmp(value[cur].data, "-i") == 0) {
+            ignore_case = 1;
+            continue;
+        }
+
+        if (ngx_strcmp(value[cur].data, "-n") == 0) {
+            next = 1;
+            continue;
+        }
+
+        break;
     }
 
     if (cur + 1 > last) {
@@ -224,7 +234,7 @@ ngx_http_internal_redirect_rule(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
     replacement = value[cur];
     cur++;
 
-    for ( /* void*/ ; cur <= last; cur++) {
+    for ( /* void */ ; cur <= last; cur++) {
         if (ngx_strncmp(value[cur].data, "phase=", 6) == 0) {
             s.data = value[cur].data + 6;
             s.len  = value[cur].len - 6;
@@ -251,16 +261,21 @@ ngx_http_internal_redirect_rule(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
         }
 
         if (ngx_strncmp(value[cur].data, "flag=", 5) == 0) {
+            if (next) {
+                return "\"-n\" parameter is incompatible with \"flag=\"";
+            }
+
             s.data = value[cur].data + 5;
             s.len = value[cur].len - 5;
 
-            if (ngx_strcmp(s.data, "break") == 0) {
-                flag = NGX_HTTP_INTERNAL_REDIRECT_FLAG_BREAK;
-
-            } else if (ngx_strcmp(s.data, "http_301") == 0) {
+            if (ngx_strcmp(s.data, "http_301") == 0
+                || ngx_strcmp(s.data, "permanent") == 0)
+            {
                 flag = NGX_HTTP_MOVED_PERMANENTLY;
 
-            } else if (ngx_strcmp(s.data, "http_302") == 0) {
+            } else if (ngx_strcmp(s.data, "http_302") == 0
+                       || ngx_strcmp(s.data, "redirect") == 0)
+            {
                 flag = NGX_HTTP_MOVED_TEMPORARILY;
 
             } else if (ngx_strcmp(s.data, "http_303") == 0) {
@@ -311,16 +326,13 @@ ngx_http_internal_redirect_rule(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
             }
 
             filter = ccv.complex_value;
-        }
-#else
-        if (ngx_strncmp(value[cur].data, "if=", 3) == 0
-            || ngx_strncmp(value[cur].data, "if!=", 4) == 0)
-        {
-            ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
-                               "invalid parameter \"%V\"", &value[cur]);
-            return NGX_CONF_ERROR;
+            continue;
         }
 #endif
+
+        ngx_conf_log_error(NGX_LOG_EMERG, cf, 0,
+                           "invalid parameter \"%V\"", &value[cur]);
+        return NGX_CONF_ERROR;
     }
 
     if (ilcf->rules[phase] == NGX_CONF_UNSET_PTR) {
@@ -337,6 +349,7 @@ ngx_http_internal_redirect_rule(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
     }
 
     rule->flag = flag;
+    rule->next = next;
 #if (NGX_EXPR)
     rule->expr_id = ngx_expr_get_associated_when_id(cf);
 #else
@@ -490,7 +503,7 @@ ngx_http_internal_redirect_handler(ngx_http_request_t *r, ngx_array_t *rules,
             return rule[i].flag;
         }
 
-        if (rule[i].flag == NGX_HTTP_INTERNAL_REDIRECT_FLAG_BREAK) {
+        if (!rule[i].next) {
             break;
         }
     }
