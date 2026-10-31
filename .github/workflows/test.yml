@@ -23,6 +23,10 @@ jobs:
     if: github.repository == 'HanadaLee/ngx_http_internal_redirect_module'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        expr: [enabled, disabled]
     steps:
       - name: Check out module
         uses: actions/checkout@v6
@@ -64,14 +68,14 @@ jobs:
 
       - name: Build and test
         env:
-          TEST_EXPR: enabled
+          TEST_EXPR: ${{ matrix.expr }}
         run: bash util/run-tests.sh
 
       - name: Upload failure logs
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-logs-enabled
+          name: test-logs-${{ matrix.expr }}
           path: |
             .ci/test-output/**/*.log
             .ci/test-output/run.log
