@@ -29,7 +29,7 @@ typedef enum {
     NGX_HTTP_INTERNAL_REDIRECT_PHASE_PRECONTENT,
     NGX_HTTP_INTERNAL_REDIRECT_PHASE_CONTENT,
     NGX_HTTP_INTERNAL_REDIRECT_PHASE_MAX
-} ngx_http_internal_redirect_phase_t;
+} ngx_http_internal_redirect_phase_e;
 
 
 typedef struct {
@@ -80,7 +80,7 @@ static ngx_command_t  ngx_http_internal_redirect_commands[] = {
       NGX_HTTP_LOC_CONF_OFFSET,
       0, NULL },
 
-    ngx_null_command
+      ngx_null_command
 };
 
 
@@ -399,17 +399,14 @@ static ngx_int_t
 ngx_http_internal_redirect_handler(ngx_http_request_t *r, ngx_array_t *rules,
     ngx_flag_t finalize)
 {
-    ngx_http_internal_redirect_rule_t *rule;
-
-    ngx_uint_t   i;
-    ngx_str_t    uri, args;
+    u_char                             *p;
+    ngx_str_t                           uri, args;
 #if !(NGX_EXPR)
-    ngx_str_t    filter;
+    ngx_str_t                           filter;
 #endif
-    ngx_int_t    matched;
-    ngx_int_t    rc;
-    u_char      *p;
-    size_t       uri_len;
+    ngx_int_t                           rc;
+    ngx_uint_t                          i, matched;
+    ngx_http_internal_redirect_rule_t  *rule;
 
     if (rules == NULL || rules == NGX_CONF_UNSET_PTR || rules->nelts == 0) {
         return NGX_DECLINED;
@@ -418,22 +415,10 @@ ngx_http_internal_redirect_handler(ngx_http_request_t *r, ngx_array_t *rules,
     rule = rules->elts;
     matched = 0;
 
-    if (r->args.len > 0) {
-        uri_len = r->uri.len + 1 + r->args.len;
-        p = ngx_palloc(r->pool, uri_len);
-        if (p == NULL) {
-            return NGX_ERROR;
-        }
-
-        uri.data = p;
-        p = ngx_snprintf(p, uri_len, "%V?%V", &r->uri, &r->args);
-        uri.len = p - uri.data;
-
-    } else {
-        uri = r->uri;
-    }
+    ngx_str_null(&uri);
 
     for (i = 0; i < rules->nelts; i++) {
+
 #if (NGX_EXPR)
         if (ngx_http_expr_get_result(r, rule[i].expr_id) != NGX_EXPR_WHEN_HIT)
         {
@@ -463,7 +448,23 @@ ngx_http_internal_redirect_handler(ngx_http_request_t *r, ngx_array_t *rules,
         }
 #endif
 
-        /* exec regex replacement */
+        if (uri.data == NULL) {
+            if (r->args.len == 0) {
+                uri = r->uri;
+
+            } else {
+                uri.len = r->uri.len + 1 + r->args.len;
+                uri.data = ngx_pnalloc(r->pool, uri.len);
+                if (uri.data == NULL) {
+                    return NGX_ERROR;
+                }
+
+                p = ngx_cpymem(uri.data, r->uri.data, r->uri.len);
+                *p++ = '?';
+                ngx_memcpy(p, r->args.data, r->args.len);
+            }
+        }
+
         rc = ngx_http_regex_exec(r, rule[i].regex, &uri);
         if (rc == NGX_DECLINED) {
             continue;

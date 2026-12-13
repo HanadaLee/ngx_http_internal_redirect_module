@@ -19,7 +19,7 @@ select STDERR; $| = 1;
 select STDOUT; $| = 1;
 
 my $t = Test::Nginx->new()->has(qw/http rewrite map access
-	ngx_http_internal_redirect_module/)->plan(73);
+	ngx_http_internal_redirect_module/)->plan(74);
 
 my $expr = $t->has_module('ngx_expr_module');
 my @phases = qw/preaccess access precontent content/;
@@ -153,6 +153,12 @@ http {
             internal_redirect ^/with-args\?.*$ /target?copied=$arg_x;
         }
 
+        location = /query-chain {
+            internal_redirect ^/miss$ /fallback;
+            internal_redirect -n ^/query-chain\?q=(.*)$ /step?value=$1;
+            internal_redirect ^/step\?value=(.*)$ /target?result=$1;
+        }
+
         location = /case {
             internal_redirect -i ^/CASE$ /target;
         }
@@ -252,6 +258,8 @@ sub body_is {
 body_is('/old/item', '/new/item|', 'regex capture changes URI');
 body_is('/with-args?x=one', '/target|copied=one',
 	'replacement variables set new arguments');
+body_is('/query-chain?q=one', '/target|result=one',
+	'query survives a miss and is not appended to the rewritten URI');
 body_is('/case', '/target|', 'case-insensitive pattern matches');
 body_is('/conditional?go=yes', '/target|selected=condition',
 	'matching condition wins before fallback');
@@ -263,9 +271,10 @@ body_is('/content-phase', '/target|', 'content phase redirect');
 body_is('/named', 'named:/named', 'named location redirect');
 body_is('/server-old', '/target|', 'server rule is inherited by location');
 
+my $port = port(8080);
 my $response = http_get('/external');
 like($response, qr/^HTTP\/1\.1 302 /, 'HTTP redirect flag sets status');
-like($response, qr{^Location: (?:http://localhost:8080)?/target\x0d$}m,
+like($response, qr{^Location: (?:http://localhost:$port)?/target\x0d$}m,
 	'HTTP redirect flag sets location');
 
 like(http_get('/invalid'), qr/^HTTP\/1\.1 500 /,
@@ -310,7 +319,7 @@ for my $redirect (@redirects) {
 	my $response = http_get("/external-$flag");
 	like($response, qr/^HTTP\/1\.1 $code /,
 		"flag=$flag returns HTTP $code immediately");
-	like($response, qr{^Location: (?:http://localhost:8080)?/target\x0d$}m,
+	like($response, qr{^Location: (?:http://localhost:$port)?/target\x0d$}m,
 		"flag=$flag preserves first replacement");
 }
 
